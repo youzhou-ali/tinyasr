@@ -1,0 +1,8 @@
+!Cargo.lock
+.env
+asr_key
+allow.conf
+bundle/
+*.key
+*.crt
+*.pem

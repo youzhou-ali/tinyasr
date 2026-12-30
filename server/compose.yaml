@@ -1,0 +1,45 @@
+# Run ./build.sh first. Set LAN_IP and TLS_DIR in .env, with server.crt and
+# server.key readable by SERVICE_USER. Create a private asr_key with
+# openssl rand -hex 32 and put "allow <trusted CIDR>;" in allow.conf.
+# The client posts model=tinyasr-zh and a mono 16 kHz PCM16 WAV to
+# https://<LAN_IP>:8765/v1/audio/transcriptions with a Bearer token.
+services:
+  asr:
+    image: tinyasr-zh:local
+    build:
+      context: ./bundle
+      dockerfile: ../Dockerfile
+    user: "${SERVICE_USER:-1000:1000}"
+    volumes:
+      - ./asr_key:/run/secrets/asr_key:ro
+    networks: [inference]
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    cpus: 2
+    mem_limit: 512m
+
+  https:
+    image: nginx:stable-alpine
+    entrypoint: ["nginx", "-g", "daemon off;"]
+    user: "${SERVICE_USER:-1000:1000}"
+    depends_on: [asr]
+    ports:
+      - "${LAN_IP:?set LAN_IP}:8765:8443"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./allow.conf:/etc/nginx/allow.conf:ro
+      - ${TLS_DIR:?set TLS_DIR}/server.crt:/tls/server.crt:ro
+      - ${TLS_DIR:?set TLS_DIR}/server.key:/tls/server.key:ro
+    networks: [default, inference]
+    restart: unless-stopped
+    read_only: true
+    tmpfs: ["/tmp:size=16m,noexec,nosuid,nodev"]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 96m
+
+networks:
+  inference:
+    internal: true
